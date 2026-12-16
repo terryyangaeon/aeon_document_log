@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -88,6 +89,21 @@ export default function ConfigurationPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-6">
+      <div className="flex gap-2 border-b border-gray-200 mb-6">
+        <Link
+          href="/configuration"
+          className="px-4 py-2 text-sm font-medium border-b-2 border-[#1e3a5f] text-[#1e3a5f]"
+        >
+          System Codes
+        </Link>
+        <Link
+          href="/configuration/api-integration"
+          className="px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-[#1e3a5f]"
+        >
+          API Integration
+        </Link>
+      </div>
+
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-[#1e3a5f]">Configuration</h1>
         {isAdmin && (

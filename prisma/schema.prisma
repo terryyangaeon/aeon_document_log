@@ -117,3 +117,16 @@ model AppUser {
 
   @@map("app_user")
 }
+
+model ApiIntegration {
+  id            Int      @id @default(autoincrement())
+  name          String   @db.VarChar(100)
+  dns           String   @unique @db.VarChar(255)
+  defaultPrefix String?  @db.VarChar(20) @map("default_prefix")
+  description   String?  @db.VarChar(255)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("api_integration")
+}
