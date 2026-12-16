@@ -42,6 +42,7 @@ export const config = {
     "/api/document-log/:path*",
     "/api/system-code/:path*",
     "/api/accounts/:path*",
+    "/api/business-units/:path*",
     "/api/integration/config/:path*",
   ],
 };

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
+import ConfigurationShell from "@/components/ConfigurationShell";
 
 interface ApiIntegration {
   id: number;
@@ -136,45 +136,31 @@ export default function ApiIntegrationPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-gray-500">Loading...</div>
-      </div>
+      <ConfigurationShell sectionTitle="API Integration · API 整合">
+        <div className="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500">
+          Loading...
+        </div>
+      </ConfigurationShell>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6">
-      <div className="flex gap-2 border-b border-gray-200 mb-6">
-        <Link
-          href="/configuration"
-          className="px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-[#1e3a5f]"
-        >
-          System Codes
-        </Link>
-        <Link
-          href="/configuration/api-integration"
-          className="px-4 py-2 text-sm font-medium border-b-2 border-[#1e3a5f] text-[#1e3a5f]"
-        >
-          API Integration
-        </Link>
-      </div>
-
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[#1e3a5f]">API Integration</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage defined DNS hosts allowed to request and generate new Reference No. entries.
-          </p>
-        </div>
-        {isAdmin && (
+    <ConfigurationShell
+      sectionTitle="API Integration · API 整合"
+      action={
+        isAdmin ? (
           <button
             onClick={() => (showForm ? cancelForm() : setShowForm(true))}
-            className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg hover:bg-[#2d5a8e] transition-colors font-medium"
+            className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
           >
             {showForm ? "Cancel" : "+ Add Defined DNS"}
           </button>
-        )}
-      </div>
+        ) : undefined
+      }
+    >
+      <p className="text-sm text-gray-500 mb-5">
+        Manage defined DNS hosts allowed to request and generate new Reference No. entries.
+      </p>
 
       {!isAdmin ? (
         <div className="bg-white border border-gray-200 rounded-xl p-6 text-center text-gray-500">
@@ -391,6 +377,6 @@ export default function ApiIntegrationPage() {
           </div>
         </>
       )}
-    </div>
+    </ConfigurationShell>
   );
 }

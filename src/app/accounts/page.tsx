@@ -7,102 +7,240 @@ interface AppUser {
   id: number;
   email: string;
   name: string;
-  role: string;
+  accountType: "sso" | "email";
+  hasPassword: boolean;
+  role: "admin" | "user";
+  businessUnits: string[];
   isActive: boolean;
   createdAt: string;
 }
 
-const emptyForm = { name: "", email: "", role: "admin" };
+interface BusinessUnit {
+  id: number;
+  name: string;
+  code: string;
+  isActive: boolean;
+}
+
+interface UserFormState {
+  accountType: "sso" | "email";
+  email: string;
+  name: string;
+  password: string;
+  removePassword: boolean;
+  role: "admin" | "user";
+  isActive: boolean;
+  businessUnits: string[];
+}
+
+const emptyForm: UserFormState = {
+  accountType: "sso",
+  email: "",
+  name: "",
+  password: "",
+  removePassword: false,
+  role: "user",
+  isActive: true,
+  businessUnits: [],
+};
+
+function generateStrongPassword(length = 12): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+  const bytes = new Uint32Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
 
 export default function AccountsPage() {
   const [users, setUsers] = useState<AppUser[]>([]);
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [showForm, setShowForm] = useState(false);
+  const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([]);
+  const [form, setForm] = useState<UserFormState>(emptyForm);
+  const [editingUser, setEditingUser] = useState<AppUser | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
 
-  async function fetchUsers() {
+  async function reloadUsers() {
     const res = await fetch("/api/accounts");
     if (res.status === 403) {
       setForbidden(true);
-      setLoading(false);
       return;
     }
-    setUsers(await res.json());
-    setLoading(false);
+    if (res.ok) {
+      setUsers(await res.json());
+    }
   }
 
   useEffect(() => {
-    fetchUsers();
+    let active = true;
+    Promise.all([
+      fetch("/api/accounts").then(async (res) => ({
+        status: res.status,
+        data: res.ok ? await res.json() : [],
+      })),
+      fetch("/api/business-units")
+        .then((res) => (res.ok ? res.json() : []))
+        .catch(() => []),
+    ])
+      .then(([accountsRes, unitsData]) => {
+        if (!active) return;
+        if (accountsRes.status === 403) {
+          setForbidden(true);
+        } else {
+          setUsers(accountsRes.data);
+        }
+        setBusinessUnits(unitsData);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  function startEdit(user: AppUser) {
-    setForm({ name: user.name, email: user.email, role: user.role });
-    setEditingId(user.id);
-    setShowForm(true);
+  function openAddModal() {
+    setForm(emptyForm);
+    setEditingUser(null);
+    setShowPassword(false);
+    setModalOpen(true);
   }
 
-  function cancelForm() {
+  function openEditModal(user: AppUser) {
+    setForm({
+      accountType: user.accountType,
+      email: user.email,
+      name: user.name,
+      password: "",
+      removePassword: false,
+      role: user.role,
+      isActive: user.isActive,
+      businessUnits: [...user.businessUnits],
+    });
+    setEditingUser(user);
+    setShowPassword(false);
+    setModalOpen(true);
+  }
+
+  function closeModal() {
     setForm(emptyForm);
-    setEditingId(null);
-    setShowForm(false);
+    setEditingUser(null);
+    setShowPassword(false);
+    setModalOpen(false);
+  }
+
+  function handleAccountTypeChange(nextType: "sso" | "email") {
+    if (
+      form.accountType === "email" &&
+      nextType === "sso" &&
+      (form.password || editingUser?.hasPassword)
+    ) {
+      if (
+        !confirm(
+          "Switching to SSO will remove any backup password for this account. Continue?"
+        )
+      ) {
+        return;
+      }
+    }
+    setForm((prev) => ({
+      ...prev,
+      accountType: nextType,
+      password: "",
+      removePassword: false,
+    }));
+    setShowPassword(false);
+  }
+
+  function toggleBusinessUnit(code: string) {
+    setForm((prev) => {
+      const exists = prev.businessUnits.includes(code);
+      return {
+        ...prev,
+        businessUnits: exists
+          ? prev.businessUnits.filter((c) => c !== code)
+          : [...prev.businessUnits, code],
+      };
+    });
+  }
+
+  function handleGeneratePassword() {
+    const generated = generateStrongPassword(12);
+    setForm((prev) => ({ ...prev, password: generated, removePassword: false }));
+    setShowPassword(true);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name || !form.email) {
-      toast.error("Please fill in all fields");
+    if (!form.email.trim() || !form.name.trim()) {
+      toast.error("Email and Name are required");
+      return;
+    }
+    if (form.accountType === "email" && form.password && form.password.length < 6) {
+      toast.error("Password must be at least 6 characters");
       return;
     }
 
-    const method = editingId ? "PUT" : "POST";
-    const body = editingId
-      ? { ...form, id: editingId, isActive: true }
-      : form;
+    setSaving(true);
+    try {
+      const method = editingUser ? "PUT" : "POST";
+      const payload = {
+        ...(editingUser ? { id: editingUser.id } : {}),
+        accountType: form.accountType,
+        email: form.email.trim().toLowerCase(),
+        name: form.name.trim(),
+        password: form.accountType === "email" ? form.password : "",
+        removePassword: form.accountType === "email" ? form.removePassword : false,
+        role: form.role,
+        isActive: form.isActive,
+        businessUnits: form.role === "admin" ? [] : form.businessUnits,
+      };
 
-    const res = await fetch("/api/accounts", {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+      const res = await fetch("/api/accounts", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
 
-    if (res.status === 409) {
-      toast.error("A user with this email already exists");
-      return;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || "Failed to save user");
+        return;
+      }
+
+      toast.success(editingUser ? "User updated" : "User created");
+      closeModal();
+      await reloadUsers();
+    } finally {
+      setSaving(false);
     }
-    if (!res.ok) {
-      toast.error("Failed to save user");
-      return;
-    }
-
-    toast.success(editingId ? "User updated" : "User created");
-    cancelForm();
-    fetchUsers();
   }
 
-  async function handleDeactivate(id: number) {
-    if (!confirm("Are you sure you want to deactivate this user?")) return;
-    await fetch(`/api/accounts?id=${id}`, { method: "DELETE" });
-    toast.success("User deactivated");
-    fetchUsers();
-  }
+  async function handleDelete() {
+    if (!editingUser) return;
+    if (!confirm(`Are you sure you want to delete ${editingUser.email}?`)) return;
 
-  async function handleReactivate(user: AppUser) {
-    const res = await fetch("/api/accounts", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: user.id, email: user.email, name: user.name, role: user.role, isActive: true }),
-    });
-    if (res.ok) {
-      toast.success("User reactivated");
-      fetchUsers();
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/accounts?id=${editingUser.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast.error("Failed to delete user");
+        return;
+      }
+      toast.success("User deleted");
+      closeModal();
+      await reloadUsers();
+    } finally {
+      setSaving(false);
     }
   }
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
+      <div className="flex items-center justify-center min-h-[60vh] bg-[#f5f6f8]">
         <div className="text-gray-500">Loading...</div>
       </div>
     );
@@ -110,210 +248,342 @@ export default function AccountsPage() {
 
   if (forbidden) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center space-y-4">
-          <div className="text-6xl">🔒</div>
-          <h2 className="text-2xl font-bold text-gray-700">Access Denied</h2>
-          <p className="text-gray-500">You do not have permission to access Account Management.</p>
-          <p className="text-gray-400 text-sm">Only administrators can manage user accounts.</p>
+      <div className="flex items-center justify-center min-h-[60vh] bg-[#f5f6f8]">
+        <div className="text-center space-y-3 bg-white border border-gray-200 rounded-xl p-8 shadow-sm">
+          <h2 className="text-xl font-bold text-gray-800">Access Denied</h2>
+          <p className="text-gray-500 text-sm">
+            Only administrators can access Account Management.
+          </p>
         </div>
       </div>
     );
   }
 
-  const activeUsers = users.filter((u) => u.isActive);
-  const inactiveUsers = users.filter((u) => !u.isActive);
+  const isSso = form.accountType === "sso";
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[#1e3a5f]">Account Management</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage admin users who can edit Staff Records and Configuration
-          </p>
+    <div className="min-h-[calc(100vh-90px)] bg-[#f5f6f8] py-7 px-4 md:px-8">
+      <div className="max-w-6xl mx-auto">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+          <h1 className="text-xl font-bold text-[#8b1d72]">
+            Account Management · 帳戶管理
+          </h1>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
+          >
+            + Add User
+          </button>
         </div>
-        <button
-          onClick={() => (showForm ? cancelForm() : setShowForm(true))}
-          className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg hover:bg-[#2d5a8e] transition-colors font-medium"
-        >
-          {showForm ? "Cancel" : "+ Add User"}
-        </button>
-      </div>
 
-      {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="bg-white border border-gray-200 rounded-xl p-6 mb-6 shadow-sm"
-        >
-          <h2 className="text-lg font-semibold text-[#1e3a5f] mb-4">
-            {editingId ? "Edit User" : "New User"}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                maxLength={100}
-                placeholder="e.g. John Doe"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Email <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                maxLength={100}
-                placeholder="e.g. john@company.com"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Role <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent"
-              >
-                <option value="admin">Admin</option>
-                <option value="user">User (View Only)</option>
-              </select>
-            </div>
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={cancelForm}
-              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-6 py-2 bg-[#1e3a5f] text-white rounded-lg hover:bg-[#2d5a8e] transition-colors font-medium"
-            >
-              {editingId ? "Update" : "Save"}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Active Users */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-[#1e3a5f] text-white">
-              <th className="px-4 py-3 text-left font-medium">Name</th>
-              <th className="px-4 py-3 text-left font-medium">Email</th>
-              <th className="px-4 py-3 text-center font-medium">Role</th>
-              <th className="px-4 py-3 text-center font-medium">Status</th>
-              <th className="px-4 py-3 text-center font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {activeUsers.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
-                  No users found. Add a user to grant admin access.
-                </td>
+        <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-[#1e3a5f] text-white text-xs uppercase tracking-wider">
+                <th className="px-5 py-3.5 text-left font-semibold">Email</th>
+                <th className="px-5 py-3.5 text-left font-semibold">Name</th>
+                <th className="px-5 py-3.5 text-left font-semibold">Role</th>
+                <th className="px-5 py-3.5 text-left font-semibold">Business Units</th>
+                <th className="px-5 py-3.5 text-left font-semibold">Status</th>
+                <th className="px-5 py-3.5 text-right font-semibold">Actions</th>
               </tr>
-            ) : (
-              activeUsers.map((u, i) => (
-                <tr
-                  key={u.id}
-                  className={`border-t border-gray-100 ${
-                    i % 2 === 0 ? "bg-white" : "bg-gray-50/50"
-                  } hover:bg-blue-50/50 transition-colors`}
-                >
-                  <td className="px-4 py-3 font-medium">{u.name}</td>
-                  <td className="px-4 py-3">{u.email}</td>
-                  <td className="px-4 py-3 text-center">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
-                        u.role === "admin"
-                          ? "bg-purple-100 text-purple-700"
-                          : "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {u.role === "admin" ? "Admin" : "User"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">
-                      Active
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <button
-                      onClick={() => startEdit(u)}
-                      className="text-blue-600 hover:text-blue-800 mr-3 text-sm font-medium"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDeactivate(u.id)}
-                      className="text-red-500 hover:text-red-700 text-sm font-medium"
-                    >
-                      Deactivate
-                    </button>
+            </thead>
+            <tbody>
+              {users.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-10 text-center text-gray-400">
+                    No accounts found. Click &quot;+ Add User&quot; to add one.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Inactive Users */}
-      {inactiveUsers.length > 0 && (
-        <div className="mt-6">
-          <h2 className="text-lg font-semibold text-gray-500 mb-3">Inactive Users</h2>
-          <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden opacity-75">
-            <table className="w-full text-sm">
-              <tbody>
-                {inactiveUsers.map((u, i) => (
+              ) : (
+                users.map((user) => (
                   <tr
-                    key={u.id}
-                    className={`border-t border-gray-100 ${
-                      i % 2 === 0 ? "bg-white" : "bg-gray-50/50"
-                    }`}
+                    key={user.id}
+                    className="border-t border-gray-100 hover:bg-gray-50/80 transition-colors"
                   >
-                    <td className="px-4 py-3 font-medium text-gray-400">{u.name}</td>
-                    <td className="px-4 py-3 text-gray-400">{u.email}</td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-500">
-                        {u.role === "admin" ? "Admin" : "User"}
-                      </span>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-gray-800 font-medium">{user.email}</span>
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            user.accountType === "sso"
+                              ? "bg-blue-100 text-blue-700"
+                              : "bg-gray-200 text-gray-700"
+                          }`}
+                        >
+                          {user.accountType === "sso" ? "SSO" : "Email"}
+                        </span>
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-600">
-                        Inactive
-                      </span>
+                    <td className="px-5 py-3.5 text-gray-800">{user.name}</td>
+                    <td className="px-5 py-3.5 text-gray-700">
+                      {user.role === "admin" ? "Admin" : "General"}
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => handleReactivate(u)}
-                        className="text-green-600 hover:text-green-800 text-sm font-medium"
+                    <td className="px-5 py-3.5">
+                      {user.role === "admin" ? (
+                        <span className="text-xs text-gray-500">All (Admin)</span>
+                      ) : user.businessUnits.length === 0 ? (
+                        <span className="text-xs text-gray-400">-</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {user.businessUnits.map((code) => (
+                            <span
+                              key={code}
+                              className="inline-block px-2 py-0.5 rounded-full bg-[#1e3a5f] text-white text-[11px] font-bold font-mono"
+                            >
+                              {code}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          user.isActive
+                            ? "bg-[#dcfce7] text-[#15803d]"
+                            : "bg-gray-200 text-gray-600"
+                        }`}
                       >
-                        Reactivate
+                        {user.isActive ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(user)}
+                        className="px-4 py-1.5 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Edit
                       </button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
+            <h2 className="text-lg font-bold text-[#1c1917] mb-4">
+              {editingUser ? "Edit User" : "Add User"}
+            </h2>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Account Type
+                </label>
+                <select
+                  value={form.accountType}
+                  onChange={(e) =>
+                    handleAccountTypeChange(e.target.value as "sso" | "email")
+                  }
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent"
+                >
+                  <option value="sso">SSO - AEON Delight Email</option>
+                  <option value="email">Email - Email One-Time Password</option>
+                </select>
+                <p className="text-[11px] text-gray-500 mt-1.5 leading-relaxed">
+                  {isSso
+                    ? "Signs in with their AEON Delight (Asia) Microsoft account — no password is stored here. The email is checked against the company directory when you save. 以公司 Microsoft 帳戶登入，儲存時會核對公司目錄。"
+                    : "Signs in with a 6-digit email verification code (or an optional backup password). 以電郵 6 位驗證碼登入（可選設後備密碼）。"}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  maxLength={100}
+                  placeholder="user@aeondelightasia.com"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  maxLength={100}
+                  placeholder="Full Name"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Password (≥ 6 characters)
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={isSso ? "" : form.password}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          password: e.target.value,
+                          removePassword: false,
+                        })
+                      }
+                      disabled={isSso}
+                      placeholder={
+                        isSso
+                          ? "Not used (SSO account)"
+                          : editingUser?.hasPassword
+                          ? "Leave blank to keep existing"
+                          : "Optional backup password"
+                      }
+                      className="w-full border border-gray-300 rounded-lg pl-3 pr-9 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-400 focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSso}
+                      onClick={() => setShowPassword((v) => !v)}
+                      title={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 disabled:opacity-40 cursor-pointer"
+                    >
+                      {showPassword ? "🙈" : "👁"}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSso}
+                    onClick={handleGeneratePassword}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Generate
+                  </button>
+                </div>
+                {!isSso && editingUser?.hasPassword && (
+                  <label className="mt-2 flex items-center gap-2 text-xs text-gray-600">
+                    <input
+                      type="checkbox"
+                      checked={form.removePassword}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          removePassword: e.target.checked,
+                          password: e.target.checked ? "" : form.password,
+                        })
+                      }
+                      className="h-3.5 w-3.5 rounded border-gray-300"
+                    />
+                    Remove the backup password
+                  </label>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Role
+                </label>
+                <select
+                  value={form.role}
+                  onChange={(e) =>
+                    setForm({ ...form, role: e.target.value as "admin" | "user" })
+                  }
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent"
+                >
+                  <option value="user">General — view only</option>
+                  <option value="admin">Admin — full access, all business units</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <input
+                  id="acct-active"
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                  className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                />
+                <label htmlFor="acct-active" className="text-sm font-medium text-gray-700">
+                  Active
+                </label>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
+                  Business Unit Access
+                </div>
+                {form.role === "admin" ? (
+                  <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                    All business units (Admin)
+                  </p>
+                ) : businessUnits.length === 0 ? (
+                  <p className="text-xs text-gray-400 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                    No business units configured yet (Configuration → Business Units).
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto border border-gray-200 rounded-lg p-2.5 bg-gray-50/50">
+                    {businessUnits.map((bu) => (
+                      <label
+                        key={bu.id}
+                        className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.businessUnits.includes(bu.code)}
+                          onChange={() => toggleBusinessUnit(bu.code)}
+                          className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                        />
+                        <span>
+                          {bu.name} ({bu.code})
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 flex items-center justify-between gap-2 border-t border-gray-100">
+                <div>
+                  {editingUser && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleDelete}
+                      className="px-4 py-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={closeModal}
+                    className="px-4 py-2 border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="px-5 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? "Saving..." : "Save"}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}

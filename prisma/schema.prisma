@@ -107,13 +107,16 @@ model SystemCode {
 }
 
 model AppUser {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique @db.VarChar(100)
-  name      String   @db.VarChar(100)
-  role      String   @default("user") @db.VarChar(20)
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id            Int      @id @default(autoincrement())
+  email         String   @unique @db.VarChar(100)
+  name          String   @db.VarChar(100)
+  accountType   String   @default("sso") @db.VarChar(20) @map("account_type")
+  passwordHash  String?  @db.VarChar(255) @map("password_hash")
+  role          String   @default("user") @db.VarChar(20)
+  businessUnits String[] @default([]) @map("business_units")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("app_user")
 }
@@ -129,4 +132,15 @@ model ApiIntegration {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("api_integration")
+}
+
+model BusinessUnit {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(100)
+  code      String   @unique @db.VarChar(20)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("business_unit")
 }

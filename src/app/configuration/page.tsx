@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import ConfigurationShell from "@/components/ConfigurationShell";
 
 interface SystemCode {
   id: number;
@@ -88,33 +88,19 @@ export default function ConfigurationPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6">
-      <div className="flex gap-2 border-b border-gray-200 mb-6">
-        <Link
-          href="/configuration"
-          className="px-4 py-2 text-sm font-medium border-b-2 border-[#1e3a5f] text-[#1e3a5f]"
-        >
-          System Codes
-        </Link>
-        <Link
-          href="/configuration/api-integration"
-          className="px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-[#1e3a5f]"
-        >
-          API Integration
-        </Link>
-      </div>
-
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-[#1e3a5f]">Configuration</h1>
-        {isAdmin && (
+    <ConfigurationShell
+      sectionTitle="System Codes · 系統代碼"
+      action={
+        isAdmin ? (
           <button
             onClick={() => (showForm ? cancelForm() : setShowForm(true))}
-            className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg hover:bg-[#2d5a8e] transition-colors font-medium"
+            className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
           >
             {showForm ? "Cancel" : "+ Add Configuration"}
           </button>
-        )}
-      </div>
+        ) : undefined
+      }
+    >
 
       {showForm && (
         <form
@@ -224,6 +210,6 @@ export default function ConfigurationPage() {
           </tbody>
         </table>
       </div>
-    </div>
+    </ConfigurationShell>
   );
 }
