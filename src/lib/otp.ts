@@ -8,7 +8,8 @@ import { prisma } from "@/lib/prisma";
 
 const TTL_MS = 10 * 60 * 1000;
 const RESEND_AFTER_MS = 60 * 1000;
-const MAX_PER_HOUR = 5;
+const RATE_WINDOW_MS = 5 * 60 * 1000;
+const MAX_PER_WINDOW = 5;
 const MAX_ATTEMPTS = 5;
 const DIGITS = 6;
 
@@ -69,10 +70,10 @@ export async function issueOtp(
 ): Promise<{ code: string; expiresInMin: number }> {
   const email = emailInput.trim().toLowerCase();
   const now = Date.now();
-  const oneHourAgo = BigInt(now - 3600 * 1000);
+  const windowStart = BigInt(now - RATE_WINDOW_MS);
 
   const recent = await prisma.loginCode.findMany({
-    where: { email, createdAt: { gt: oneHourAgo } },
+    where: { email, createdAt: { gt: windowStart } },
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });
@@ -86,11 +87,11 @@ export async function issueOtp(
     );
   }
 
-  if (recent.length >= MAX_PER_HOUR) {
+  if (recent.length >= MAX_PER_WINDOW) {
     throw new OtpError(
       "驗證碼請求次數過多，請稍後再試。 · Too many codes requested — try again later.",
       429,
-      600
+      300
     );
   }
 

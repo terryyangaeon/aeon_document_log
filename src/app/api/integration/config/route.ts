@@ -1,7 +1,36 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/api-auth";
-import { normalizeDnsHost } from "@/lib/api-dns";
+import {
+  formatApiKeyPrefix,
+  generateApiKey,
+  hashApiKey,
+  normalizeDnsHost,
+} from "@/lib/api-dns";
+
+function serializeIntegration(item: {
+  id: number;
+  name: string;
+  dns: string;
+  apiKeyPrefix: string | null;
+  defaultPrefix: string | null;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: item.id,
+    name: item.name,
+    dns: item.dns,
+    apiKeyPrefix: item.apiKeyPrefix,
+    defaultPrefix: item.defaultPrefix,
+    description: item.description,
+    isActive: item.isActive,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+}
 
 export async function GET() {
   const session = await requireAdmin();
@@ -12,7 +41,7 @@ export async function GET() {
   const items = await prisma.apiIntegration.findMany({
     orderBy: { id: "asc" },
   });
-  return Response.json(items);
+  return Response.json(items.map(serializeIntegration));
 }
 
 export async function POST(request: NextRequest) {
@@ -43,10 +72,34 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "This DNS is already configured" }, { status: 409 });
   }
 
+  const providedApiKey =
+    typeof body.apiKey === "string" && body.apiKey.trim()
+      ? body.apiKey.trim()
+      : "";
+
+  const { rawKey, keyHash, keyPrefix } = providedApiKey
+    ? {
+        rawKey: providedApiKey,
+        keyHash: hashApiKey(providedApiKey),
+        keyPrefix: formatApiKeyPrefix(providedApiKey),
+      }
+    : generateApiKey();
+
   const created = await prisma.apiIntegration.create({
-    data: { name, dns: dnsHost, defaultPrefix, description, isActive },
+    data: {
+      name,
+      dns: dnsHost,
+      apiKeyHash: keyHash,
+      apiKeyPrefix: keyPrefix,
+      defaultPrefix,
+      description,
+      isActive,
+    },
   });
-  return Response.json(created, { status: 201 });
+  return Response.json(
+    { ...serializeIntegration(created), apiKey: rawKey },
+    { status: 201 }
+  );
 }
 
 export async function PUT(request: NextRequest) {
@@ -68,6 +121,7 @@ export async function PUT(request: NextRequest) {
       ? body.description.trim()
       : null;
   const isActive = typeof body.isActive === "boolean" ? body.isActive : true;
+  const regenerateKey = body.regenerateKey === true;
 
   if (!id || !name || !dnsHost) {
     return Response.json({ error: "ID, Name, and Defined DNS are required" }, { status: 400 });
@@ -80,11 +134,36 @@ export async function PUT(request: NextRequest) {
     return Response.json({ error: "This DNS is already configured" }, { status: 409 });
   }
 
+  const providedApiKey =
+    typeof body.apiKey === "string" && body.apiKey.trim()
+      ? body.apiKey.trim()
+      : "";
+
+  let newRawKey: string | undefined;
+  let keyUpdate: { apiKeyHash?: string; apiKeyPrefix?: string } = {};
+  if (providedApiKey) {
+    newRawKey = providedApiKey;
+    keyUpdate = {
+      apiKeyHash: hashApiKey(providedApiKey),
+      apiKeyPrefix: formatApiKeyPrefix(providedApiKey),
+    };
+  } else if (regenerateKey) {
+    const generated = generateApiKey();
+    newRawKey = generated.rawKey;
+    keyUpdate = {
+      apiKeyHash: generated.keyHash,
+      apiKeyPrefix: generated.keyPrefix,
+    };
+  }
+
   const updated = await prisma.apiIntegration.update({
     where: { id },
-    data: { name, dns: dnsHost, defaultPrefix, description, isActive },
+    data: { name, dns: dnsHost, defaultPrefix, description, isActive, ...keyUpdate },
   });
-  return Response.json(updated);
+  return Response.json({
+    ...serializeIntegration(updated),
+    ...(newRawKey ? { apiKey: newRawKey } : {}),
+  });
 }
 
 export async function DELETE(request: NextRequest) {

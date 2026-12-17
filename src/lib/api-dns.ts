@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -11,6 +12,41 @@ export function normalizeDnsHost(input: string): string {
   } catch {
     return trimmed.replace(/^https?:\/\//, "").split("/")[0].split(":")[0];
   }
+}
+
+export function generateApiKey(): {
+  rawKey: string;
+  keyHash: string;
+  keyPrefix: string;
+} {
+  const rawKey = `adl_${crypto.randomBytes(24).toString("hex")}`;
+  const keyHash = crypto.createHash("sha256").update(rawKey).digest("hex");
+  const keyPrefix = `${rawKey.slice(0, 12)}...`;
+  return { rawKey, keyHash, keyPrefix };
+}
+
+export function hashApiKey(rawKey: string): string {
+  return crypto.createHash("sha256").update(rawKey).digest("hex");
+}
+
+export function formatApiKeyPrefix(rawKey: string): string {
+  return `${rawKey.slice(0, 12)}...`;
+}
+
+function matchesApiKey(rawKey: string, storedHash: string): boolean {
+  const a = Buffer.from(hashApiKey(rawKey), "hex");
+  const b = Buffer.from(storedHash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function extractApiKey(request: NextRequest): string | null {
+  const direct = request.headers.get("x-api-key")?.trim();
+  if (direct) return direct;
+  const auth = request.headers.get("authorization")?.trim();
+  if (auth && /^bearer\s+/i.test(auth)) {
+    return auth.replace(/^bearer\s+/i, "").trim();
+  }
+  return null;
 }
 
 function extractHeaderHost(value: string | null): string | null {
@@ -40,7 +76,10 @@ function getClientIps(request: NextRequest): string[] {
   return ips;
 }
 
-export async function verifyDefinedDns(request: NextRequest) {
+export async function verifyDefinedDns(
+  request: NextRequest,
+  opts?: { isPreflight?: boolean }
+) {
   const integrations = await prisma.apiIntegration.findMany({
     where: { isActive: true },
     orderBy: { id: "asc" },
@@ -50,11 +89,58 @@ export async function verifyDefinedDns(request: NextRequest) {
   const refererHeader = request.headers.get("referer");
   const originHost = extractHeaderHost(originHeader);
   const refererHost = extractHeaderHost(refererHeader);
+  const providedKey = extractApiKey(request);
 
+  // CORS preflight (OPTIONS) does not include custom headers like X-API-Key
+  if (opts?.isPreflight && originHost) {
+    const matched = integrations.find(
+      (item) => normalizeDnsHost(item.dns) === originHost
+    );
+    if (matched) {
+      return {
+        allowed: true as const,
+        integration: matched,
+        corsOrigin: originHeader || undefined,
+      };
+    }
+    return { allowed: false as const, integration: null, corsOrigin: undefined };
+  }
+
+  // 1. If an X-API-Key is provided, match it against active integrations
+  if (providedKey) {
+    const matchedByKey = integrations.find(
+      (item) => item.apiKeyHash && matchesApiKey(providedKey, item.apiKeyHash)
+    );
+    if (!matchedByKey) {
+      return {
+        allowed: false as const,
+        integration: null,
+        corsOrigin: undefined,
+        reason: "Invalid API key",
+      };
+    }
+    // If Origin/Referer is present, it must also match this key's Defined DNS
+    const callerHost = originHost || refererHost;
+    if (callerHost && normalizeDnsHost(matchedByKey.dns) !== callerHost) {
+      return {
+        allowed: false as const,
+        integration: null,
+        corsOrigin: undefined,
+        reason: "Origin does not match the Defined DNS for this API key",
+      };
+    }
+    return {
+      allowed: true as const,
+      integration: matchedByKey,
+      corsOrigin: originHeader || undefined,
+    };
+  }
+
+  // 2. Fallback for legacy entries without an API key configured
   if (originHost || refererHost) {
     const callerHost = originHost || refererHost;
     const matched = integrations.find(
-      (item) => normalizeDnsHost(item.dns) === callerHost
+      (item) => normalizeDnsHost(item.dns) === callerHost && !item.apiKeyHash
     );
     if (matched) {
       return {
@@ -65,13 +151,16 @@ export async function verifyDefinedDns(request: NextRequest) {
     }
   }
 
-  // Server-to-server fallback: verify client IP against DNS A/AAAA records of defined DNS entries
   const clientIps = getClientIps(request);
   if (clientIps.length > 0) {
     for (const item of integrations) {
+      if (item.apiKeyHash) continue;
       const host = normalizeDnsHost(item.dns);
       if (!host) continue;
-      if ((host === "localhost" || host === "127.0.0.1") && clientIps.some((ip) => ip === "127.0.0.1" || ip === "::1")) {
+      if (
+        (host === "localhost" || host === "127.0.0.1") &&
+        clientIps.some((ip) => ip === "127.0.0.1" || ip === "::1")
+      ) {
         return {
           allowed: true as const,
           integration: item,
@@ -98,6 +187,7 @@ export async function verifyDefinedDns(request: NextRequest) {
     allowed: false as const,
     integration: null,
     corsOrigin: undefined,
+    reason: "Missing or invalid X-API-Key / unauthorized Defined DNS",
   };
 }
 
@@ -106,7 +196,7 @@ export function buildCorsHeaders(corsOrigin?: string): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": corsOrigin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-API-Key, Authorization",
     Vary: "Origin",
   };
 }

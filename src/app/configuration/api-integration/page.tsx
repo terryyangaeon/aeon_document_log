@@ -8,6 +8,7 @@ interface ApiIntegration {
   id: number;
   name: string;
   dns: string;
+  apiKeyPrefix: string | null;
   defaultPrefix: string | null;
   description: string | null;
   isActive: boolean;
@@ -24,10 +25,18 @@ interface SystemCode {
 const emptyForm = {
   name: "",
   dns: "",
+  apiKey: "",
   defaultPrefix: "",
   description: "",
   isActive: true,
 };
+
+function generateClientApiKey(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `adl_${hex}`;
+}
 
 export default function ApiIntegrationPage() {
   const [integrations, setIntegrations] = useState<ApiIntegration[]>([]);
@@ -37,6 +46,8 @@ export default function ApiIntegrationPage() {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [newApiKey, setNewApiKey] = useState<{ name: string; key: string } | null>(null);
+  const [regenerateKey, setRegenerateKey] = useState(false);
   const origin = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
@@ -82,17 +93,20 @@ export default function ApiIntegrationPage() {
     setForm({
       name: item.name,
       dns: item.dns,
+      apiKey: "",
       defaultPrefix: item.defaultPrefix || "",
       description: item.description || "",
       isActive: item.isActive,
     });
     setEditingId(item.id);
+    setRegenerateKey(false);
     setShowForm(true);
   }
 
   function cancelForm() {
     setForm(emptyForm);
     setEditingId(null);
+    setRegenerateKey(false);
     setShowForm(false);
   }
 
@@ -104,7 +118,9 @@ export default function ApiIntegrationPage() {
     }
 
     const method = editingId ? "PUT" : "POST";
-    const payload = editingId ? { ...form, id: editingId } : form;
+    const payload = editingId
+      ? { ...form, id: editingId, regenerateKey }
+      : form;
 
     const res = await fetch("/api/integration/config", {
       method,
@@ -118,6 +134,10 @@ export default function ApiIntegrationPage() {
       return;
     }
 
+    const saved = await res.json().catch(() => ({}));
+    if (saved.apiKey) {
+      setNewApiKey({ name: saved.name || form.name, key: saved.apiKey });
+    }
     toast.success(editingId ? "API integration updated" : "API integration created");
     cancelForm();
     fetchData();
@@ -235,18 +255,75 @@ export default function ApiIntegrationPage() {
                     className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent"
                   />
                 </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    API Key
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={form.apiKey}
+                      onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+                      placeholder={
+                        editingId
+                          ? "Leave blank to keep existing key, or click Generate API Key"
+                          : "Click Generate API Key (or auto-generated on Save)"
+                      }
+                      className="flex-1 min-w-[220px] border border-gray-300 rounded-md px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const key = generateClientApiKey();
+                        setForm((prev) => ({ ...prev, apiKey: key }));
+                        setRegenerateKey(false);
+                      }}
+                      className="px-3.5 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      Generate API Key
+                    </button>
+                    {form.apiKey && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(form.apiKey);
+                          toast.success("API Key copied");
+                        }}
+                        className="px-3 py-2 border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        Copy
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="mt-4 flex items-center gap-2">
-                <input
-                  id="isActive"
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-gray-300 text-[#1e3a5f]"
-                />
-                <label htmlFor="isActive" className="text-sm text-gray-700">
-                  Active (allow requests from this DNS)
-                </label>
+              <div className="mt-4 flex flex-wrap items-center gap-6">
+                <div className="flex items-center gap-2">
+                  <input
+                    id="isActive"
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                    className="h-4 w-4 rounded border-gray-300 text-[#1e3a5f]"
+                  />
+                  <label htmlFor="isActive" className="text-sm text-gray-700">
+                    Active (allow requests from this DNS)
+                  </label>
+                </div>
+                {editingId && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="regenerateKey"
+                      type="checkbox"
+                      checked={regenerateKey}
+                      onChange={(e) => setRegenerateKey(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300 text-[#1e3a5f]"
+                    />
+                    <label htmlFor="regenerateKey" className="text-sm text-amber-700 font-medium">
+                      Regenerate API Key (invalidates previous key)
+                    </label>
+                  </div>
+                )}
               </div>
               <div className="mt-4 flex justify-end gap-2">
                 <button
@@ -266,12 +343,47 @@ export default function ApiIntegrationPage() {
             </form>
           )}
 
+          {newApiKey && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 mb-6 shadow-sm">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-amber-900">
+                    New API Key for {newApiKey.name} — Copy now (shown once)
+                  </div>
+                  <code className="mt-2 block bg-white border border-amber-200 rounded-md px-3 py-2 text-xs font-mono text-gray-900 break-all">
+                    {newApiKey.key}
+                  </code>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(newApiKey.key);
+                      toast.success("API Key copied");
+                    }}
+                    className="px-3 py-1.5 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg text-xs font-semibold cursor-pointer"
+                  >
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewApiKey(null)}
+                    className="px-3 py-1.5 border border-amber-300 text-amber-900 rounded-lg text-xs font-medium hover:bg-amber-100 cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden mb-6">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#1e3a5f] text-white">
                   <th className="px-4 py-3 text-left font-medium">System Name</th>
                   <th className="px-4 py-3 text-left font-medium">Defined DNS</th>
+                  <th className="px-4 py-3 text-left font-medium">API Key</th>
                   <th className="px-4 py-3 text-left font-medium">Default Prefix</th>
                   <th className="px-4 py-3 text-left font-medium">Status</th>
                   <th className="px-4 py-3 text-left font-medium">Description</th>
@@ -281,7 +393,7 @@ export default function ApiIntegrationPage() {
               <tbody>
                 {integrations.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
                       No defined DNS entries configured yet. Click &quot;+ Add Defined DNS&quot; to add one.
                     </td>
                   </tr>
@@ -295,6 +407,9 @@ export default function ApiIntegrationPage() {
                     >
                       <td className="px-4 py-3 font-medium">{item.name}</td>
                       <td className="px-4 py-3 font-mono text-xs">{item.dns}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-gray-600">
+                        {item.apiKeyPrefix || "-"}
+                      </td>
                       <td className="px-4 py-3 font-mono">{item.defaultPrefix || "-"}</td>
                       <td className="px-4 py-3">
                         <span
@@ -332,16 +447,15 @@ export default function ApiIntegrationPage() {
           <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-[#1e3a5f] mb-2">Integration API Details</h2>
             <p className="text-sm text-gray-600 mb-4">
-              Only requests from an <strong>Active</strong> Defined DNS (matched via{" "}
-              <code className="bg-gray-100 px-1 rounded">Origin</code> /{" "}
-              <code className="bg-gray-100 px-1 rounded">Referer</code> hostname or resolved DNS IP) are accepted.
+              Only requests from an <strong>Active</strong> Defined DNS with a valid{" "}
+              <code className="bg-gray-100 px-1 rounded">X-API-Key</code> header are accepted.
             </p>
             <div className="mb-4">
               <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
-                Endpoint
+                Endpoint &amp; Required Headers
               </div>
-              <code className="block bg-gray-900 text-gray-100 px-3 py-2 rounded-md text-xs font-mono">
-                POST {origin}/api/integration/reference
+              <code className="block bg-gray-900 text-gray-100 px-3 py-2 rounded-md text-xs font-mono whitespace-pre">
+                {`POST ${origin}/api/integration/reference\nContent-Type: application/json\nX-API-Key: <generated-api-key>`}
               </code>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

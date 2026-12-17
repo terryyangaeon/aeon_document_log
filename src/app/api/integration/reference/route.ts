@@ -55,7 +55,7 @@ async function resolveStaff(input: {
 }
 
 export async function OPTIONS(request: NextRequest) {
-  const check = await verifyDefinedDns(request);
+  const check = await verifyDefinedDns(request, { isPreflight: true });
   if (!check.allowed) {
     return Response.json({ error: "Forbidden: DNS not allowed" }, { status: 403 });
   }
@@ -66,7 +66,11 @@ export async function POST(request: NextRequest) {
   const check = await verifyDefinedDns(request);
   if (!check.allowed || !check.integration) {
     return Response.json(
-      { error: "Forbidden: Request origin/DNS is not authorized for API integration" },
+      {
+        error:
+          check.reason ||
+          "Forbidden: Request origin/DNS or X-API-Key is not authorized for API integration",
+      },
       { status: 403 }
     );
   }
