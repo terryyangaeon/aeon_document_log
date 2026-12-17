@@ -41,7 +41,7 @@ export default function StaffPage() {
     fetchStaff();
     fetch("/api/accounts/check-role")
       .then((res) => res.json())
-      .then((data) => setIsAdmin(data.role === "admin"))
+      .then((data) => setIsAdmin(data.role === "admin" || data.role === "site_admin"))
       .catch(() => setIsAdmin(false));
   }, []);
 

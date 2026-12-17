@@ -9,6 +9,12 @@ function hashPassword(plain: string): string {
   return `scrypt:${salt}:${derived}`;
 }
 
+function normalizeRole(raw: unknown): "admin" | "site_admin" | "user" {
+  if (raw === "admin") return "admin";
+  if (raw === "site_admin") return "site_admin";
+  return "user";
+}
+
 function serializeUser(u: {
   id: number;
   email: string;
@@ -27,7 +33,7 @@ function serializeUser(u: {
     name: u.name,
     accountType: u.accountType === "email" ? "email" : "sso",
     hasPassword: Boolean(u.passwordHash),
-    role: u.role === "admin" ? "admin" : "user",
+    role: normalizeRole(u.role),
     businessUnits: u.businessUnits || [],
     isActive: u.isActive,
     createdAt: u.createdAt,
@@ -65,7 +71,7 @@ export async function POST(request: NextRequest) {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const accountType = body.accountType === "email" ? "email" : "sso";
-  const role = body.role === "admin" ? "admin" : "user";
+  const role = normalizeRole(body.role);
   const isActive = typeof body.isActive === "boolean" ? body.isActive : true;
   const businessUnits = role === "admin" ? [] : normalizeBus(body.businessUnits);
   const rawPassword = typeof body.password === "string" ? body.password : "";
@@ -113,7 +119,7 @@ export async function PUT(request: NextRequest) {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const accountType = body.accountType === "email" ? "email" : "sso";
-  const role = body.role === "admin" ? "admin" : "user";
+  const role = normalizeRole(body.role);
   const isActive = typeof body.isActive === "boolean" ? body.isActive : true;
   const businessUnits = role === "admin" ? [] : normalizeBus(body.businessUnits);
   const rawPassword = typeof body.password === "string" ? body.password : "";

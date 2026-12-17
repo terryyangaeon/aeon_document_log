@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/api-auth";
+import { requireStaffManager } from "@/lib/api-auth";
 import { NextRequest } from "next/server";
 
 export async function POST(request: NextRequest) {
-  const session = await requireAdmin();
+  const session = await requireStaffManager();
   if (!session) return Response.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();

@@ -9,7 +9,7 @@ interface AppUser {
   name: string;
   accountType: "sso" | "email";
   hasPassword: boolean;
-  role: "admin" | "user";
+  role: "admin" | "site_admin" | "user";
   businessUnits: string[];
   isActive: boolean;
   createdAt: string;
@@ -28,7 +28,7 @@ interface UserFormState {
   name: string;
   password: string;
   removePassword: boolean;
-  role: "admin" | "user";
+  role: "admin" | "site_admin" | "user";
   isActive: boolean;
   businessUnits: string[];
 }
@@ -318,11 +318,15 @@ export default function AccountsPage() {
                     </td>
                     <td className="px-5 py-3.5 text-gray-800">{user.name}</td>
                     <td className="px-5 py-3.5 text-gray-700">
-                      {user.role === "admin" ? "Admin" : "General"}
+                      {user.role === "admin"
+                        ? "System Admin"
+                        : user.role === "site_admin"
+                        ? "Site Admin"
+                        : "General"}
                     </td>
                     <td className="px-5 py-3.5">
                       {user.role === "admin" ? (
-                        <span className="text-xs text-gray-500">All (Admin)</span>
+                        <span className="text-xs text-gray-500">All (System Admin)</span>
                       ) : user.businessUnits.length === 0 ? (
                         <span className="text-xs text-gray-400">-</span>
                       ) : (
@@ -496,12 +500,16 @@ export default function AccountsPage() {
                 <select
                   value={form.role}
                   onChange={(e) =>
-                    setForm({ ...form, role: e.target.value as "admin" | "user" })
+                    setForm({
+                      ...form,
+                      role: e.target.value as "admin" | "site_admin" | "user",
+                    })
                   }
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent"
                 >
                   <option value="user">General — view only</option>
-                  <option value="admin">Admin — full access, all business units</option>
+                  <option value="site_admin">Site Admin — manage staff &amp; log sheet</option>
+                  <option value="admin">System Admin — full access, all business units</option>
                 </select>
               </div>
 
@@ -524,7 +532,7 @@ export default function AccountsPage() {
                 </div>
                 {form.role === "admin" ? (
                   <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
-                    All business units (Admin)
+                    All business units (System Admin)
                   </p>
                 ) : businessUnits.length === 0 ? (
                   <p className="text-xs text-gray-400 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/api-auth";
+import { requireAdmin, requireAuth } from "@/lib/api-auth";
 import { NextRequest } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -89,8 +89,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const session = await requireAuth();
-  if (!session) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await requireAdmin();
+  if (!session) return Response.json({ error: "Forbidden: System Admin access required" }, { status: 403 });
 
   const body = await request.json();
   const { id, senderId, draftedById, sendTo, description, remarks } = body;
@@ -161,8 +161,8 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const session = await requireAuth();
-  if (!session) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await requireAdmin();
+  if (!session) return Response.json({ error: "Forbidden: System Admin access required" }, { status: 403 });
 
   const { searchParams } = new URL(request.url);
   const id = parseInt(searchParams.get("id") || "0");

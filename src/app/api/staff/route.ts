@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { requireAuth, requireAdmin } from "@/lib/api-auth";
+import { requireAuth, requireStaffManager } from "@/lib/api-auth";
 import { NextRequest } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await requireAdmin();
+  const session = await requireStaffManager();
   if (!session) return Response.json({ error: "Forbidden: Admin access required" }, { status: 403 });
 
   const body = await request.json();
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const session = await requireAdmin();
+  const session = await requireStaffManager();
   if (!session) return Response.json({ error: "Forbidden: Admin access required" }, { status: 403 });
 
   const body = await request.json();
@@ -54,7 +54,7 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const session = await requireAdmin();
+  const session = await requireStaffManager();
   if (!session) return Response.json({ error: "Forbidden: Admin access required" }, { status: 403 });
 
   const { searchParams } = new URL(request.url);

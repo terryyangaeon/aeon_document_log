@@ -11,20 +11,40 @@ const isDev =
 
 export default function Navbar() {
   const { data: session } = useSession();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState<"admin" | "site_admin" | "user">("user");
+  const [businessUnits, setBusinessUnits] = useState<string[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (session?.user) {
-      fetch("/api/accounts/check-role")
-        .then((res) => res.json())
-        .then((data) => setIsAdmin(data.role === "admin"))
-        .catch(() => setIsAdmin(false));
-    } else {
-      setIsAdmin(false);
+    let active = true;
+    if (!session?.user) {
+      return () => {
+        active = false;
+      };
     }
+    fetch("/api/accounts/check-role")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active) return;
+        const r =
+          data.role === "admin"
+            ? "admin"
+            : data.role === "site_admin"
+            ? "site_admin"
+            : "user";
+        setRole(r);
+        setBusinessUnits(Array.isArray(data.businessUnits) ? data.businessUnits : []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRole("user");
+        setBusinessUnits([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [session]);
 
   useEffect(() => {
@@ -63,8 +83,15 @@ export default function Navbar() {
     setMenuOpen(!menuOpen);
   }
 
+  const isAdmin = Boolean(session?.user) && role === "admin";
   const userName = session?.user?.name || session?.user?.email || "";
-  const userRole = isAdmin ? "Admin — all business units" : "User";
+  const buSuffix = businessUnits.length > 0 ? ` — ${businessUnits.join(", ")}` : "";
+  const userRole =
+    role === "admin"
+      ? "System Admin — all business units"
+      : role === "site_admin"
+      ? `Site Admin${buSuffix}`
+      : `General${buSuffix}`;
 
   return (
     <header className="ov-header">
