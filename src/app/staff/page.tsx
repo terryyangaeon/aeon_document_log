@@ -232,12 +232,12 @@ export default function StaffPage() {
             <>
             <button
               onClick={downloadTemplate}
-              className="px-4 py-2 border border-[#1e3a5f] text-[#1e3a5f] rounded-lg hover:bg-[#1e3a5f]/5 transition-colors text-sm font-medium"
+              className="px-4 py-2 bg-[#15803d] hover:bg-[#166534] text-white rounded-lg transition-colors text-sm font-semibold shadow-sm cursor-pointer"
             >
               Download Template
             </button>
             <label
-              className={`px-4 py-2 border border-[#1e3a5f] text-[#1e3a5f] rounded-lg hover:bg-[#1e3a5f]/5 transition-colors text-sm font-medium cursor-pointer ${importing ? "opacity-50 pointer-events-none" : ""}`}
+              className={`px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors text-sm font-semibold shadow-sm cursor-pointer ${importing ? "opacity-50 pointer-events-none" : ""}`}
             >
               {importing ? "Importing..." : "Import"}
               <input
