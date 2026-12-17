@@ -43,6 +43,7 @@ export const config = {
     "/api/system-code/:path*",
     "/api/accounts/:path*",
     "/api/business-units/:path*",
+    "/api/config/:path*",
     "/api/integration/config/:path*",
   ],
 };

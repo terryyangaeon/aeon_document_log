@@ -144,3 +144,16 @@ model BusinessUnit {
 
   @@map("business_unit")
 }
+
+model LoginCode {
+  id        Int     @id @default(autoincrement())
+  email     String  @db.VarChar(100)
+  codeHash  String  @db.VarChar(128) @map("code_hash")
+  createdAt BigInt  @map("created_at")
+  expiresAt BigInt  @map("expires_at")
+  attempts  Int     @default(0)
+  used      Boolean @default(false)
+
+  @@index([email, createdAt(sort: Desc)])
+  @@map("login_codes")
+}
