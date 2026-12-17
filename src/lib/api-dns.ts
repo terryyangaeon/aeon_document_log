@@ -231,7 +231,7 @@ export function buildCorsHeaders(corsOrigin?: string): Record<string, string> {
   if (!corsOrigin) return {};
   return {
     "Access-Control-Allow-Origin": corsOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-API-Key, Authorization",
     Vary: "Origin",
   };

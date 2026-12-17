@@ -47,6 +47,7 @@ export default function ApiIntegrationPage() {
   const [editingHasKey, setEditingHasKey] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
+  const [activeTab, setActiveTab] = useState<"dns" | "details">("dns");
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const origin = useSyncExternalStore(
@@ -171,7 +172,7 @@ export default function ApiIntegrationPage() {
     <ConfigurationShell
       sectionTitle="API Integration · API 整合"
       action={
-        isAdmin ? (
+        isAdmin && activeTab === "dns" ? (
           <button
             onClick={() => (showForm ? cancelForm() : setShowForm(true))}
             className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
@@ -181,16 +182,42 @@ export default function ApiIntegrationPage() {
         ) : undefined
       }
     >
-      <p className="text-sm text-gray-500 mb-5">
-        Manage allowed DNS hosts permitted to request and generate new Reference No. entries.
-      </p>
-
       {!isAdmin ? (
         <div className="bg-white border border-gray-200 rounded-xl p-6 text-center text-gray-500">
           Admin access is required to view and manage API Integration settings.
         </div>
       ) : (
         <>
+          <div className="flex gap-2 border-b border-gray-200 mb-5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("dns")}
+              className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === "dns"
+                  ? "border-[#8b1d72] text-[#8b1d72]"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              Allowed DNS
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("details")}
+              className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === "details"
+                  ? "border-[#8b1d72] text-[#8b1d72]"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              Integration API Details
+            </button>
+          </div>
+
+          {activeTab === "dns" && (
+            <>
+              <p className="text-sm text-gray-500 mb-5">
+                Manage allowed DNS hosts permitted to request and generate new Reference No. entries.
+              </p>
           {showForm && (
             <form
               onSubmit={handleSubmit}
@@ -426,27 +453,37 @@ export default function ApiIntegrationPage() {
               </tbody>
             </table>
           </div>
+            </>
+          )}
 
-          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-[#1e3a5f] mb-2">Integration API Details</h2>
-            <p className="text-sm text-gray-600 mb-4">
-              Only requests from an <strong>Active</strong> Allowed DNS with a valid{" "}
-              <code className="bg-gray-100 px-1 rounded">X-API-Key</code> header are accepted.
-            </p>
-            <div className="mb-4">
-              <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
-                Endpoint &amp; Required Headers
-              </div>
-              <code className="block bg-gray-900 text-gray-100 px-3 py-2 rounded-md text-xs font-mono whitespace-pre">
-                {`POST ${origin}/api/integration/reference\nContent-Type: application/json\nX-API-Key: <generated-api-key>`}
-              </code>
+          {activeTab === "details" && (
+          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-6">
+            <div>
+              <h2 className="text-lg font-semibold text-[#1e3a5f] mb-2">Integration API Details</h2>
+              <p className="text-sm text-gray-600">
+                Only requests from an <strong>Active</strong> Allowed DNS with a valid{" "}
+                <code className="bg-gray-100 px-1 rounded">X-API-Key</code> header are accepted.
+              </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
+
+            <div>
+              <h3 className="text-sm font-semibold text-[#1e3a5f] mb-2">
+                1. Generate Reference No.
+              </h3>
+              <div className="mb-4">
                 <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
-                  Request Body (JSON)
+                  Endpoint &amp; Required Headers
                 </div>
-                <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs font-mono overflow-x-auto">{`{
+                <code className="block bg-gray-900 text-gray-100 px-3 py-2 rounded-md text-xs font-mono whitespace-pre">
+                  {`POST ${origin}/api/integration/reference\nContent-Type: application/json\nX-API-Key: <generated-api-key>`}
+                </code>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                    Request Body (JSON)
+                  </div>
+                  <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs font-mono overflow-x-auto">{`{
   "date": "2026-12-16",
   "prefix": "ADA",
   "sender": "Michael Belshaw",
@@ -456,12 +493,12 @@ export default function ApiIntegrationPage() {
   "remarks": "",
   "dryRun": false
 }`}</pre>
-              </div>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
-                  Response (201 Created)
                 </div>
-                <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs font-mono overflow-x-auto">{`{
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                    Response (201 Created)
+                  </div>
+                  <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs font-mono overflow-x-auto">{`{
   "id": 123,
   "reference": "ADA/MB/367/2026/gw",
   "prefix": "ADA",
@@ -469,9 +506,50 @@ export default function ApiIntegrationPage() {
   "year": 2026,
   "date": "2026-12-16"
 }`}</pre>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-5 border-t border-gray-200">
+              <h3 className="text-sm font-semibold text-[#1e3a5f] mb-2">
+                2. Retrieve Active Staff Options (for <code className="bg-gray-100 px-1 rounded">sender</code> &amp; <code className="bg-gray-100 px-1 rounded">draftedBy</code> Dropdowns)
+              </h3>
+              <div className="mb-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Endpoint &amp; Required Header
+                </div>
+                <code className="block bg-gray-900 text-gray-100 px-3 py-2 rounded-md text-xs font-mono whitespace-pre">
+                  {`GET ${origin}/api/integration/staff\nX-API-Key: <generated-api-key>`}
+                </code>
+              </div>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                  Response (200 OK)
+                </div>
+                <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs font-mono overflow-x-auto">{`{
+  "staff": [
+    {
+      "id": 1,
+      "name": "Michael Belshaw",
+      "initial": "MB",
+      "staffNo": "MP0001",
+      "email": "michael.belshaw@aeondelightasia.com"
+    },
+    {
+      "id": 2,
+      "name": "Gigi Wu",
+      "initial": "GW",
+      "staffNo": "MP0002",
+      "email": "gigi.wu@aeondelightasia.com"
+    }
+  ],
+  "senders": [ ... ],
+  "draftedBy": [ ... ]
+}`}</pre>
               </div>
             </div>
           </div>
+          )}
         </>
       )}
     </ConfigurationShell>
