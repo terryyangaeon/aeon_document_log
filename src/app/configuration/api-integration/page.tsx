@@ -176,13 +176,13 @@ export default function ApiIntegrationPage() {
             onClick={() => (showForm ? cancelForm() : setShowForm(true))}
             className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
           >
-            {showForm ? "Cancel" : "+ Add Defined DNS"}
+            {showForm ? "Cancel" : "+ Add Allowed DNS"}
           </button>
         ) : undefined
       }
     >
       <p className="text-sm text-gray-500 mb-5">
-        Manage defined DNS hosts allowed to request and generate new Reference No. entries.
+        Manage allowed DNS hosts permitted to request and generate new Reference No. entries.
       </p>
 
       {!isAdmin ? (
@@ -197,7 +197,7 @@ export default function ApiIntegrationPage() {
               className="bg-white border border-gray-200 rounded-xl p-6 mb-6 shadow-sm"
             >
               <h2 className="text-lg font-semibold text-[#1e3a5f] mb-4">
-                {editingId ? "Edit Defined DNS" : "New Defined DNS"}
+                {editingId ? "Edit Allowed DNS" : "New Allowed DNS"}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -216,7 +216,7 @@ export default function ApiIntegrationPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Defined DNS <span className="text-red-500">*</span>
+                    Allowed DNS <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -363,7 +363,7 @@ export default function ApiIntegrationPage() {
               <thead>
                 <tr className="bg-[#1e3a5f] text-white">
                   <th className="px-4 py-3 text-left font-medium">System Name</th>
-                  <th className="px-4 py-3 text-left font-medium">Defined DNS</th>
+                  <th className="px-4 py-3 text-left font-medium">Allowed DNS</th>
                   <th className="px-4 py-3 text-left font-medium">API Key</th>
                   <th className="px-4 py-3 text-left font-medium">Default Prefix</th>
                   <th className="px-4 py-3 text-left font-medium">Status</th>
@@ -375,7 +375,7 @@ export default function ApiIntegrationPage() {
                 {integrations.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
-                      No defined DNS entries configured yet. Click &quot;+ Add Defined DNS&quot; to add one.
+                      No allowed DNS entries configured yet. Click &quot;+ Add Allowed DNS&quot; to add one.
                     </td>
                   </tr>
                 ) : (
@@ -405,18 +405,20 @@ export default function ApiIntegrationPage() {
                       </td>
                       <td className="px-4 py-3 text-gray-600">{item.description || "-"}</td>
                       <td className="px-4 py-3 text-center">
-                        <button
-                          onClick={() => startEdit(item)}
-                          className="text-blue-600 hover:text-blue-800 mr-3 text-sm font-medium cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item.id)}
-                          className="text-red-500 hover:text-red-700 text-sm font-medium cursor-pointer"
-                        >
-                          Delete
-                        </button>
+                        <div className="flex gap-1 justify-center">
+                          <button
+                            onClick={() => startEdit(item)}
+                            className="px-3 py-1 text-xs bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDelete(item.id)}
+                            className="px-3 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600 transition-colors cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -428,7 +430,7 @@ export default function ApiIntegrationPage() {
           <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-[#1e3a5f] mb-2">Integration API Details</h2>
             <p className="text-sm text-gray-600 mb-4">
-              Only requests from an <strong>Active</strong> Defined DNS with a valid{" "}
+              Only requests from an <strong>Active</strong> Allowed DNS with a valid{" "}
               <code className="bg-gray-100 px-1 rounded">X-API-Key</code> header are accepted.
             </p>
             <div className="mb-4">
