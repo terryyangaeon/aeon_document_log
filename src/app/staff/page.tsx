@@ -378,18 +378,20 @@ export default function StaffPage() {
                     <td className="px-4 py-2">{s.email}</td>
                     {isAdmin && (
                       <td className="px-4 py-2 text-center">
-                        <button
-                          onClick={() => startEdit(s)}
-                          className="text-blue-600 hover:text-blue-800 mr-3 text-sm font-medium"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeactivate(s.id)}
-                          className="text-red-500 hover:text-red-700 text-sm font-medium"
-                        >
-                          Deactivate
-                        </button>
+                        <div className="flex gap-1 justify-center">
+                          <button
+                            onClick={() => startEdit(s)}
+                            className="px-3 py-1 text-xs bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeactivate(s.id)}
+                            className="px-3 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600 transition-colors cursor-pointer"
+                          >
+                            Deactivate
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>

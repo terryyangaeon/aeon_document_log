@@ -33,6 +33,42 @@ export function formatApiKeyPrefix(rawKey: string): string {
   return `${rawKey.slice(0, 12)}...`;
 }
 
+function getEncryptionKey(): Buffer {
+  const secret =
+    process.env.APP_SECRET || process.env.NEXTAUTH_SECRET || "aeon-doc-log-key";
+  return crypto.createHash("sha256").update(`api-key:${secret}`).digest();
+}
+
+export function encryptApiKey(rawKey: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", getEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(rawKey, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+export function decryptApiKey(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  const parts = stored.split(":");
+  if (parts.length !== 3) return null;
+  try {
+    const [ivHex, tagHex, dataHex] = parts;
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      getEncryptionKey(),
+      Buffer.from(ivHex, "hex")
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataHex, "hex")),
+      decipher.final(),
+    ]);
+    return decrypted.toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
 function matchesApiKey(rawKey: string, storedHash: string): boolean {
   const a = Buffer.from(hashApiKey(rawKey), "hex");
   const b = Buffer.from(storedHash, "hex");
