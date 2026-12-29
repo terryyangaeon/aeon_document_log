@@ -70,7 +70,9 @@ export default function AccountsPage() {
   const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "site_admin" | "user">("all");
   const [buFilter, setBuFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
-  const [sortCol, setSortCol] = useState<"email" | "name" | "role" | "businessUnits" | "status">("email");
+  const [sortCol, setSortCol] = useState<
+    "email" | "name" | "accountType" | "role" | "businessUnits" | "status"
+  >("email");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   async function reloadUsers() {
@@ -284,7 +286,9 @@ export default function AccountsPage() {
     setStatusFilter("all");
   }
 
-  function toggleSort(col: "email" | "name" | "role" | "businessUnits" | "status") {
+  function toggleSort(
+    col: "email" | "name" | "accountType" | "role" | "businessUnits" | "status"
+  ) {
     if (sortCol === col) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -332,6 +336,9 @@ export default function AccountsPage() {
       } else if (sortCol === "name") {
         av = a.name.toLowerCase();
         bv = b.name.toLowerCase();
+      } else if (sortCol === "accountType") {
+        av = a.accountType;
+        bv = b.accountType;
       } else if (sortCol === "role") {
         av = roleLabel(a.role).toLowerCase();
         bv = roleLabel(b.role).toLowerCase();
@@ -409,72 +416,71 @@ export default function AccountsPage() {
               <tr className="bg-[#1e3a5f] text-white text-xs uppercase tracking-wider select-none">
                 <th
                   onClick={() => toggleSort("email")}
-                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                  className="px-4 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap"
                 >
                   Email
-                  {sortCol === "email" && (
-                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
-                  )}
+                  <span className={`ml-1 ${sortCol === "email" ? "text-[#FFCC00]" : "text-white/40"}`}>
+                    {sortCol === "email" ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                  </span>
                 </th>
                 <th
                   onClick={() => toggleSort("name")}
-                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                  className="px-4 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap"
                 >
                   Name
-                  {sortCol === "name" && (
-                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
-                  )}
+                  <span className={`ml-1 ${sortCol === "name" ? "text-[#FFCC00]" : "text-white/40"}`}>
+                    {sortCol === "name" ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort("accountType")}
+                  className="px-4 py-3.5 text-center font-semibold cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap w-28"
+                >
+                  Type
+                  <span className={`ml-1 ${sortCol === "accountType" ? "text-[#FFCC00]" : "text-white/40"}`}>
+                    {sortCol === "accountType" ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                  </span>
                 </th>
                 <th
                   onClick={() => toggleSort("role")}
-                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                  className="px-4 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap w-36"
                 >
                   Role
-                  {sortCol === "role" && (
-                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
-                  )}
+                  <span className={`ml-1 ${sortCol === "role" ? "text-[#FFCC00]" : "text-white/40"}`}>
+                    {sortCol === "role" ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                  </span>
                 </th>
                 <th
                   onClick={() => toggleSort("businessUnits")}
-                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                  className="px-4 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap"
                 >
                   Business Units
-                  {sortCol === "businessUnits" && (
-                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
-                  )}
+                  <span className={`ml-1 ${sortCol === "businessUnits" ? "text-[#FFCC00]" : "text-white/40"}`}>
+                    {sortCol === "businessUnits" ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                  </span>
                 </th>
                 <th
                   onClick={() => toggleSort("status")}
-                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                  className="px-4 py-3.5 text-center font-semibold cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap w-28"
                 >
                   Status
-                  {sortCol === "status" && (
-                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
-                  )}
+                  <span className={`ml-1 ${sortCol === "status" ? "text-[#FFCC00]" : "text-white/40"}`}>
+                    {sortCol === "status" ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                  </span>
                 </th>
-                <th className="px-5 py-3.5 text-right font-semibold">Actions</th>
+                <th className="px-4 py-3.5 text-right font-semibold whitespace-nowrap w-24">
+                  Actions
+                </th>
               </tr>
               <tr className="bg-[#f8fafc] border-b border-gray-200">
                 <th className="px-3 py-2 font-normal">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={emailFilter}
-                      onChange={(e) => setEmailFilter(e.target.value)}
-                      placeholder="Filter email…"
-                      className="h-[30px] min-w-[120px] flex-1 bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
-                    />
-                    <select
-                      value={typeFilter}
-                      onChange={(e) => setTypeFilter(e.target.value as "all" | "sso" | "email")}
-                      aria-label="Filter by account type"
-                      className="h-[30px] bg-white border border-gray-300 rounded px-1.5 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
-                    >
-                      <option value="all">All Types</option>
-                      <option value="sso">SSO</option>
-                      <option value="email">Email</option>
-                    </select>
-                  </div>
+                  <input
+                    type="text"
+                    value={emailFilter}
+                    onChange={(e) => setEmailFilter(e.target.value)}
+                    placeholder="Filter email…"
+                    className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                  />
                 </th>
                 <th className="px-3 py-2 font-normal">
                   <input
@@ -484,6 +490,18 @@ export default function AccountsPage() {
                     placeholder="Filter name…"
                     className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
                   />
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value as "all" | "sso" | "email")}
+                    aria-label="Filter by account type"
+                    className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                  >
+                    <option value="all">All</option>
+                    <option value="sso">SSO</option>
+                    <option value="email">Email</option>
+                  </select>
                 </th>
                 <th className="px-3 py-2 font-normal">
                   <select
@@ -547,7 +565,7 @@ export default function AccountsPage() {
             <tbody>
               {visibleUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-gray-400">
+                  <td colSpan={7} className="px-5 py-10 text-center text-gray-400">
                     {users.length === 0
                       ? 'No accounts found. Click "+ Add User" to add one.'
                       : "No accounts match the current search or filters."}
@@ -559,29 +577,35 @@ export default function AccountsPage() {
                     key={user.id}
                     className="border-t border-gray-100 hover:bg-gray-50/80 transition-colors"
                   >
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-gray-800 font-medium">{user.email}</span>
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${
-                            user.accountType === "sso"
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-gray-200 text-gray-700"
-                          }`}
-                        >
-                          {user.accountType === "sso" ? "SSO" : "Email"}
-                        </span>
-                      </div>
+                    <td className="px-4 py-3.5 text-gray-800 font-medium">
+                      {user.email}
                     </td>
-                    <td className="px-5 py-3.5 text-gray-800">{user.name}</td>
-                    <td className="px-5 py-3.5 text-gray-700">
-                      {user.role === "admin"
-                        ? "System Admin"
-                        : user.role === "site_admin"
-                        ? "Site Admin"
-                        : "General"}
+                    <td className="px-4 py-3.5 text-gray-800">{user.name}</td>
+                    <td className="px-4 py-3.5 text-center">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          user.accountType === "sso"
+                            ? "bg-blue-100 text-blue-700"
+                            : "bg-gray-200 text-gray-700"
+                        }`}
+                      >
+                        {user.accountType === "sso" ? "SSO" : "Email"}
+                      </span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          user.role === "admin"
+                            ? "bg-red-100 text-red-700"
+                            : user.role === "site_admin"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-green-100 text-green-700"
+                        }`}
+                      >
+                        {roleLabel(user.role)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
                       {user.role === "admin" ? (
                         <span className="text-xs text-gray-500">All (System Admin)</span>
                       ) : user.businessUnits.length === 0 ? (
@@ -599,7 +623,7 @@ export default function AccountsPage() {
                         </div>
                       )}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5 text-center">
                       <span
                         className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                           user.isActive
@@ -610,7 +634,7 @@ export default function AccountsPage() {
                         {user.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-4 py-3.5 text-right">
                       <button
                         type="button"
                         onClick={() => openEditModal(user)}
