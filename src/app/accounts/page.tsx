@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 interface AppUser {
@@ -61,6 +61,17 @@ export default function AccountsPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
+
+  // Search, column filters, and sorting
+  const [searchQuery, setSearchQuery] = useState("");
+  const [emailFilter, setEmailFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | "sso" | "email">("all");
+  const [nameFilter, setNameFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "site_admin" | "user">("all");
+  const [buFilter, setBuFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [sortCol, setSortCol] = useState<"email" | "name" | "role" | "businessUnits" | "status">("email");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   async function reloadUsers() {
     const res = await fetch("/api/accounts");
@@ -238,6 +249,114 @@ export default function AccountsPage() {
     }
   }
 
+  const isSso = form.accountType === "sso";
+
+  const buFilterOptions = useMemo(() => {
+    const codes = new Set<string>();
+    for (const bu of businessUnits) {
+      if (bu.code) codes.add(bu.code.toUpperCase());
+    }
+    for (const u of users) {
+      for (const c of u.businessUnits || []) {
+        if (c) codes.add(c.toUpperCase());
+      }
+    }
+    return Array.from(codes).sort();
+  }, [businessUnits, users]);
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      emailFilter.trim() ||
+      typeFilter !== "all" ||
+      nameFilter.trim() ||
+      roleFilter !== "all" ||
+      buFilter !== "all" ||
+      statusFilter !== "all"
+  );
+
+  function clearFilters() {
+    setSearchQuery("");
+    setEmailFilter("");
+    setTypeFilter("all");
+    setNameFilter("");
+    setRoleFilter("all");
+    setBuFilter("all");
+    setStatusFilter("all");
+  }
+
+  function toggleSort(col: "email" | "name" | "role" | "businessUnits" | "status") {
+    if (sortCol === col) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(col);
+      setSortDir("asc");
+    }
+  }
+
+  function roleLabel(role: AppUser["role"]): string {
+    if (role === "admin") return "System Admin";
+    if (role === "site_admin") return "Site Admin";
+    return "General";
+  }
+
+  const visibleUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const ef = emailFilter.trim().toLowerCase();
+    const nf = nameFilter.trim().toLowerCase();
+
+    const filtered = users.filter((u) => {
+      if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (ef && !u.email.toLowerCase().includes(ef)) return false;
+      if (typeFilter !== "all" && u.accountType !== typeFilter) return false;
+      if (nf && !u.name.toLowerCase().includes(nf)) return false;
+      if (roleFilter !== "all" && u.role !== roleFilter) return false;
+      if (buFilter === "__ALL_ADMIN__") {
+        if (u.role !== "admin") return false;
+      } else if (buFilter !== "all") {
+        if (u.role === "admin" || !u.businessUnits.includes(buFilter)) return false;
+      }
+      if (statusFilter === "active" && !u.isActive) return false;
+      if (statusFilter === "inactive" && u.isActive) return false;
+      return true;
+    });
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let av = "";
+      let bv = "";
+      if (sortCol === "email") {
+        av = a.email.toLowerCase();
+        bv = b.email.toLowerCase();
+      } else if (sortCol === "name") {
+        av = a.name.toLowerCase();
+        bv = b.name.toLowerCase();
+      } else if (sortCol === "role") {
+        av = roleLabel(a.role).toLowerCase();
+        bv = roleLabel(b.role).toLowerCase();
+      } else if (sortCol === "businessUnits") {
+        av = a.role === "admin" ? "all (system admin)" : a.businessUnits.join(",").toLowerCase();
+        bv = b.role === "admin" ? "all (system admin)" : b.businessUnits.join(",").toLowerCase();
+      } else if (sortCol === "status") {
+        av = a.isActive ? "active" : "inactive";
+        bv = b.isActive ? "active" : "inactive";
+      }
+      return av.localeCompare(bv) * dir;
+    });
+  }, [
+    users,
+    searchQuery,
+    emailFilter,
+    typeFilter,
+    nameFilter,
+    roleFilter,
+    buFilter,
+    statusFilter,
+    sortCol,
+    sortDir,
+  ]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh] bg-[#f5f6f8]">
@@ -259,8 +378,6 @@ export default function AccountsPage() {
     );
   }
 
-  const isSso = form.accountType === "sso";
-
   return (
     <div className="min-h-[calc(100vh-90px)] bg-[#f5f6f8] py-7 px-4 md:px-8">
       <div className="max-w-6xl mx-auto">
@@ -268,36 +385,176 @@ export default function AccountsPage() {
           <h1 className="text-xl font-bold text-[#8b1d72]">
             Account Management · 帳戶管理
           </h1>
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
-          >
-            + Add User
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name or email…"
+              className="w-60 h-9 bg-white border border-gray-300 rounded-lg px-3 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#8b1d72] focus:border-transparent shadow-sm"
+            />
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="px-4 py-2 bg-[#FFCC00] hover:bg-[#f0c000] text-[#1c1917] rounded-lg transition-colors font-semibold text-sm shadow-sm cursor-pointer"
+            >
+              + Add User
+            </button>
+          </div>
         </div>
 
         <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-[#1e3a5f] text-white text-xs uppercase tracking-wider">
-                <th className="px-5 py-3.5 text-left font-semibold">Email</th>
-                <th className="px-5 py-3.5 text-left font-semibold">Name</th>
-                <th className="px-5 py-3.5 text-left font-semibold">Role</th>
-                <th className="px-5 py-3.5 text-left font-semibold">Business Units</th>
-                <th className="px-5 py-3.5 text-left font-semibold">Status</th>
+              <tr className="bg-[#1e3a5f] text-white text-xs uppercase tracking-wider select-none">
+                <th
+                  onClick={() => toggleSort("email")}
+                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  Email
+                  {sortCol === "email" && (
+                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
+                  )}
+                </th>
+                <th
+                  onClick={() => toggleSort("name")}
+                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  Name
+                  {sortCol === "name" && (
+                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
+                  )}
+                </th>
+                <th
+                  onClick={() => toggleSort("role")}
+                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  Role
+                  {sortCol === "role" && (
+                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
+                  )}
+                </th>
+                <th
+                  onClick={() => toggleSort("businessUnits")}
+                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  Business Units
+                  {sortCol === "businessUnits" && (
+                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
+                  )}
+                </th>
+                <th
+                  onClick={() => toggleSort("status")}
+                  className="px-5 py-3.5 text-left font-semibold cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  Status
+                  {sortCol === "status" && (
+                    <span className="ml-1 text-[#FFCC00]">{sortDir === "asc" ? "▲" : "▼"}</span>
+                  )}
+                </th>
                 <th className="px-5 py-3.5 text-right font-semibold">Actions</th>
+              </tr>
+              <tr className="bg-[#f8fafc] border-b border-gray-200">
+                <th className="px-3 py-2 font-normal">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={emailFilter}
+                      onChange={(e) => setEmailFilter(e.target.value)}
+                      placeholder="Filter email…"
+                      className="h-[30px] min-w-[120px] flex-1 bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                    />
+                    <select
+                      value={typeFilter}
+                      onChange={(e) => setTypeFilter(e.target.value as "all" | "sso" | "email")}
+                      aria-label="Filter by account type"
+                      className="h-[30px] bg-white border border-gray-300 rounded px-1.5 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                    >
+                      <option value="all">All Types</option>
+                      <option value="sso">SSO</option>
+                      <option value="email">Email</option>
+                    </select>
+                  </div>
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <input
+                    type="text"
+                    value={nameFilter}
+                    onChange={(e) => setNameFilter(e.target.value)}
+                    placeholder="Filter name…"
+                    className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                  />
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    value={roleFilter}
+                    onChange={(e) =>
+                      setRoleFilter(
+                        e.target.value as "all" | "admin" | "site_admin" | "user"
+                      )
+                    }
+                    aria-label="Filter by role"
+                    className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                  >
+                    <option value="all">All</option>
+                    <option value="admin">System Admin</option>
+                    <option value="site_admin">Site Admin</option>
+                    <option value="user">General</option>
+                  </select>
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    value={buFilter}
+                    onChange={(e) => setBuFilter(e.target.value)}
+                    aria-label="Filter by business unit"
+                    className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                  >
+                    <option value="all">All</option>
+                    <option value="__ALL_ADMIN__">All (System Admin)</option>
+                    {buFilterOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
+                  </select>
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as "all" | "active" | "inactive")
+                    }
+                    aria-label="Filter by status"
+                    className="h-[30px] w-full bg-white border border-gray-300 rounded px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8b1d72]"
+                  >
+                    <option value="all">All</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </th>
+                <th className="px-3 py-2 text-right font-normal">
+                  <button
+                    type="button"
+                    disabled={!hasActiveFilters}
+                    onClick={clearFilters}
+                    className="h-[30px] px-3 rounded border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  >
+                    Clear
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {users.length === 0 ? (
+              {visibleUsers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-gray-400">
-                    No accounts found. Click &quot;+ Add User&quot; to add one.
+                    {users.length === 0
+                      ? 'No accounts found. Click "+ Add User" to add one.'
+                      : "No accounts match the current search or filters."}
                   </td>
                 </tr>
               ) : (
-                users.map((user) => (
+                visibleUsers.map((user) => (
                   <tr
                     key={user.id}
                     className="border-t border-gray-100 hover:bg-gray-50/80 transition-colors"
